@@ -1,0 +1,142 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>ON MUSIC AI STUDIO</title>
+<style>
+:root{color-scheme:dark;--bg:#090b13;--panel:#141827;--line:#293149;--muted:#aab2c5;--accent:#9b7cff}
+*{box-sizing:border-box}body{margin:0;background:radial-gradient(circle at top,#202044,#090b13 55%);font:15px system-ui,Arial;color:#f7f7fb}
+main{max-width:900px;margin:auto;padding:22px 15px 50px}.brand{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.logo{font-size:25px;font-weight:900;letter-spacing:2px}.sub{font-size:11px;color:#b9aaff;letter-spacing:3px}
+.pill{border:1px solid #55458d;border-radius:99px;padding:6px 10px;color:#d6caff;font-size:12px}
+h1{font-size:clamp(25px,6vw,42px);margin:28px 0 8px}p{color:var(--muted);line-height:1.55}
+.card{background:rgba(20,24,39,.94);border:1px solid var(--line);border-radius:18px;padding:17px;margin:15px 0}
+label{display:block;font-weight:700;margin:12px 0 8px}input,textarea,select{width:100%;padding:13px;border-radius:11px;border:1px solid #39415a;background:#0c1020;color:white;font:inherit}
+textarea{min-height:115px;resize:vertical}.grid{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+button{border:0;border-radius:12px;padding:14px 16px;background:linear-gradient(100deg,#7c5cff,#b06cff);color:white;font-weight:800;font-size:15px;width:100%;margin-top:14px}
+button:disabled{opacity:.45}canvas{width:100%;aspect-ratio:16/9;background:#05060a;border-radius:13px;display:block}
+.small{font-size:12px;color:var(--muted)}.status{padding:12px;background:#0b1020;border-radius:10px;margin-top:12px;color:#d6d9e7}
+a{color:#c6b7ff}.footer{font-size:12px;color:#8e96aa;text-align:center;margin-top:25px}
+@media(max-width:560px){.grid{grid-template-columns:1fr}.card{padding:14px}}
+</style>
+</head>
+<body>
+<main>
+ <div class="brand"><div><div class="logo">ON MUSIC</div><div class="sub">AI VIDEO STUDIO · FREE</div></div><span class="pill">BETA · FREE</span></div>
+ <h1>Tạo MV âm nhạc của bạn</h1>
+ <p>Tải ảnh, tải bài hát, nhập ý tưởng và tạo video chuyển động ngay trên trình duyệt. Tệp được xử lý trên thiết bị của bạn.</p>
+
+ <section class="card">
+  <label for="photo">1. Chọn ảnh ca sĩ / nhân vật</label>
+  <input id="photo" type="file" accept="image/*">
+  <label for="audio">2. Chọn bài hát</label>
+  <input id="audio" type="file" accept="audio/*">
+  <div class="grid">
+   <div><label for="ratio">3. Tỷ lệ video</label><select id="ratio"><option value="16:9">16:9 · YouTube</option><option value="9:16">9:16 · TikTok / Reels</option><option value="1:1">1:1 · Square</option></select></div>
+   <div><label for="motion">Chuyển động</label><select id="motion"><option value="zoom">Zoom điện ảnh</option><option value="pan">Trượt ngang</option><option value="pulse">Nhịp thở nhẹ</option></select></div>
+  </div>
+  <label for="prompt">4. Câu lệnh / ý tưởng MV</label>
+  <textarea id="prompt" placeholder="Ví dụ: Dreamy romantic music video, ánh sáng xanh tím, cảm giác mơ màng, chuyển động máy quay chậm..."></textarea>
+  <p class="small">Ở bản miễn phí này, câu lệnh được lưu cùng dự án để định hướng phong cách; hiệu ứng chuyển động thực tế được chọn ở mục bên trên. Chưa có AI sinh cảnh mới hoặc đồng bộ khẩu hình.</p>
+  <button id="preview">Xem trước</button>
+ </section>
+
+ <section class="card">
+  <label>Khung hình xem trước</label>
+  <canvas id="stage" width="1280" height="720"></canvas>
+  <div class="small" id="duration">Chưa chọn tệp.</div>
+  <button id="render">Tạo video và tải xuống (WebM)</button>
+  <div class="status" id="status">Sẵn sàng. Hãy chọn ảnh và bài hát.</div>
+  <p class="small">Lưu ý: xuất video diễn ra trong lúc phát bài hát theo thời gian thực. Hãy giữ trang mở và không khóa màn hình. Thời lượng dài cần thiết bị đủ bộ nhớ và hiệu năng.</p>
+ </section>
+ <div class="footer">ON MUSIC AI STUDIO · Free local browser edition</div>
+</main>
+<script>
+const photo=document.querySelector('#photo'), audio=document.querySelector('#audio');
+const canvas=document.querySelector('#stage'), ctx=canvas.getContext('2d');
+const statusEl=document.querySelector('#status'), durationEl=document.querySelector('#duration');
+const previewBtn=document.querySelector('#preview'), renderBtn=document.querySelector('#render');
+let img=null, audioEl=new Audio(), raf=0, startAt=0, animating=false;
+audioEl.preload='metadata';
+function say(t){statusEl.textContent=t}
+function dimensions(){
+ const r=document.querySelector('#ratio').value;
+ if(r==='9:16'){canvas.width=720;canvas.height=1280}
+ else if(r==='1:1'){canvas.width=900;canvas.height=900}
+ else{canvas.width=1280;canvas.height=720}
+}
+photo.addEventListener('change',()=>{
+ const f=photo.files[0]; if(!f)return;
+ const u=URL.createObjectURL(f); img=new Image();
+ img.onload=()=>{draw(0);URL.revokeObjectURL(u);say('Đã tải ảnh.');};
+ img.src=u;
+});
+audio.addEventListener('change',()=>{
+ const f=audio.files[0];if(!f)return;
+ if(audioEl.src)URL.revokeObjectURL(audioEl.src);
+ audioEl.src=URL.createObjectURL(f);
+ audioEl.onloadedmetadata=()=>durationEl.textContent='Thời lượng nhạc: '+Math.floor(audioEl.duration/60)+' phút '+Math.floor(audioEl.duration%60)+' giây';
+ say('Đã tải bài hát.');
+});
+function draw(t){
+ const w=canvas.width,h=canvas.height;
+ ctx.fillStyle='#080a12';ctx.fillRect(0,0,w,h);
+ if(!img){ctx.fillStyle='#c9c2e8';ctx.textAlign='center';ctx.font='bold 30px system-ui';ctx.fillText('ON MUSIC AI STUDIO',w/2,h/2);return}
+ const mode=document.querySelector('#motion').value;
+ let scale=1.02,dx=0,dy=0;
+ if(mode==='zoom')scale=1.02+(t%12)/12*.18;
+ if(mode==='pulse')scale=1.04+Math.sin(t*1.3)*.025;
+ if(mode==='pan')dx=Math.sin(t*.35)*w*.07;
+ const iw=img.width,ih=img.height,cover=Math.max(w/iw,h/ih)*scale;
+ const dw=iw*cover,dh=ih*cover;
+ ctx.save();ctx.translate(w/2+dx,h/2+dy);ctx.drawImage(img,-dw/2,-dh/2,dw,dh);ctx.restore();
+ const g=ctx.createLinearGradient(0,0,0,h);g.addColorStop(0,'rgba(5,6,15,.10)');g.addColorStop(1,'rgba(5,6,15,.48)');
+ ctx.fillStyle=g;ctx.fillRect(0,0,w,h);
+}
+function loop(){if(!animating)return;draw((performance.now()-startAt)/1000);raf=requestAnimationFrame(loop)}
+previewBtn.onclick=()=>{
+ if(!img){say('Chọn ảnh trước.');return}
+ animating=!animating;
+ if(animating){startAt=performance.now();loop();previewBtn.textContent='Dừng xem trước'}
+ else{cancelAnimationFrame(raf);previewBtn.textContent='Xem trước';draw(0)}
+};
+document.querySelector('#ratio').onchange=()=>{dimensions();draw(0)};
+renderBtn.onclick=async()=>{
+ if(!img||!audio.files[0]){say('Bạn cần chọn cả ảnh và bài hát.');return}
+ if(!window.MediaRecorder||!canvas.captureStream){say('Trình duyệt này chưa hỗ trợ quay canvas. Hãy thử Chrome mới nhất.');return}
+ if(!audioEl.duration||!isFinite(audioEl.duration)){say('Không đọc được thời lượng bài hát. Hãy thử tệp MP3 hoặc WAV khác.');return}
+ renderBtn.disabled=true;previewBtn.disabled=true;animating=false;cancelAnimationFrame(raf);
+ try{
+  dimensions();
+  const stream=canvas.captureStream(30);
+  const AC=window.AudioContext||window.webkitAudioContext;
+  const ac=new AC();
+  const source=ac.createMediaElementSource(audioEl);
+  const dest=ac.createMediaStreamDestination();
+  source.connect(dest);source.connect(ac.destination);
+  dest.stream.getAudioTracks().forEach(tr=>stream.addTrack(tr));
+  const types=['video/webm;codecs=vp9,opus','video/webm;codecs=vp8,opus','video/webm'];
+  const mime=types.find(x=>MediaRecorder.isTypeSupported(x))||'';
+  const recorder=new MediaRecorder(stream,mime?{mimeType:mime}:undefined);
+  const chunks=[];
+  recorder.ondataavailable=e=>{if(e.data.size)chunks.push(e.data)};
+  const done=new Promise(resolve=>recorder.onstop=resolve);
+  let last=0;
+  function frame(){if(recorder.state!=='recording')return;draw(audioEl.currentTime);const now=performance.now();if(now-last>500){say('Đang dựng video: '+Math.floor(audioEl.currentTime)+' / '+Math.floor(audioEl.duration)+' giây');last=now}requestAnimationFrame(frame)}
+  recorder.start(1000);await ac.resume();audioEl.currentTime=0;await audioEl.play();frame();
+  await new Promise(resolve=>audioEl.onended=resolve);
+  recorder.stop();await done;audioEl.pause();
+  const blob=new Blob(chunks,{type:recorder.mimeType||'video/webm'});
+  const url=URL.createObjectURL(blob);const a=document.createElement('a');
+  a.href=url;a.download='ON-MUSIC-MV.webm';document.body.appendChild(a);a.click();a.remove();
+  setTimeout(()=>URL.revokeObjectURL(url),60000);
+  stream.getTracks().forEach(t=>t.stop());source.disconnect();dest.disconnect();await ac.close();
+  say('Hoàn tất! Video WebM đã được tải xuống.'); 
+ }catch(e){say('Không thể xuất video: '+e.message+'. Hãy thử Chrome, tệp nhạc ngắn hơn hoặc ảnh dung lượng nhỏ hơn.')}
+ finally{renderBtn.disabled=false;previewBtn.disabled=false}
+};
+dimensions();draw(0);
+</script>
+</body>
+</html>
